@@ -1,6 +1,6 @@
 # Types of Mono.Cecil and MonoMod.Utils that 0Harmony.dll had public up to Harmony 2.2.1. Harmony 2.3 and later
-# merge the same libraries in as internal types. RetooledVariants makes these public again in the CoreCLR build,
-# so that mods built against the older 0Harmony.dll and using them keep working there.
+# merge the same libraries in as internal types. RetooledVariants makes these public again in every build,
+# so that mods built against the older 0Harmony.dll and using them keep working.
 #
 # One top-level type per line, with its namespace. Their nested types follow them.
 Mono.Cecil.AssemblyAttributes

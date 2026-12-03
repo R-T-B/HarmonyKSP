@@ -33,13 +33,13 @@ No single Harmony build runs everywhere: the .Net 4.7.2 build fails on CoreCLR, 
 
 | File | What it is | Loaded by |
 | --- | --- | --- |
-| `0Harmony.dll` | Harmony's `net472` build, unchanged | KSP 1.8 to 1.12 |
+| `0Harmony.dll` | Harmony's `net472` build | KSP 1.8 to 1.12 |
 | `0Harmony.zRetooled.Mono.dll` | The same `net472` build | KSP 1.13 on Mono |
-| `0Harmony.zRetooled.CoreCLR.dll` | Harmony's `net10.0` build, with the `Mono.Cecil` and `MonoMod.Utils` types public (see below) | KSP 1.13 on CoreCLR |
+| `0Harmony.zRetooled.CoreCLR.dll` | Harmony's `net10.0` build | KSP 1.13 on CoreCLR |
 | `HarmonyKSP.zRetooled.dll` | No code; holds the name `0Harmony` for `KSPAssemblyDependency` | KSP 1.13 |
 | `HarmonyInstallChecker.dll` | Warns about duplicate or misplaced Harmony installs | all |
 
-All builds come from the `Harmony-Fat` zip of the [Harmony release](https://github.com/pardeike/Harmony/releases), which has Harmony's own dependencies merged in.
+All builds come from the `Harmony-Fat` zip of the [Harmony release](https://github.com/pardeike/Harmony/releases), which has Harmony's own dependencies merged in. In all three the `Mono.Cecil` and `MonoMod.Utils` types are public (see below).
 
 The three `zRetooled` files depend on KSP 1.13 through `KSPAssemblyDependency`, so older versions of KSP leave them alone and log that as warnings (`has not met dependency 'KSP' V1.13.0`). KSP 1.13 loads them instead of `0Harmony.dll`, and tells its two runtimes apart by the version of `System.Memory` it ships: 4.x on Mono, 10.x on CoreCLR. In every game exactly one assembly named `0Harmony` is loaded, and both of these keep working in a mod:
 ```
@@ -48,11 +48,11 @@ The three `zRetooled` files depend on KSP 1.13 through `KSPAssemblyDependency`, 
 ```
 
 ### MONO.CECIL AND MONOMOD TYPES :
-Up to Harmony 2.2.1, `0Harmony.dll` had the `Mono.Cecil` and `MonoMod.Utils` types it merges in public, and some mods use them through it. Harmony 2.4.3 merges them in as internal types. Mono doesn't check that, so those mods still work in KSP 1.8 to 1.12 and in KSP 1.13 on Mono. CoreCLR does check it and throws `MethodAccessException`, so `0Harmony.zRetooled.CoreCLR.dll` has the types that were public in 2.2.1 made public again. That is the only change to Harmony's code in this distribution.
+Up to Harmony 2.2.1, `0Harmony.dll` had the `Mono.Cecil` and `MonoMod.Utils` types it merges in public, and some mods use them through it. Harmony 2.4.3 merges them in as internal types, and a mod that uses one then gets a `MethodAccessException`: always on CoreCLR, and on Mono unless the mod was compiled with unsafe code, which makes Mono skip its access checks. All three builds therefore have the types that were public in 2.2.1 made public again. That is the only change to Harmony's code in this distribution.
 
 New mods shouldn't rely on this: reference `Mono.Cecil` itself, which both games ship.
 
 ### UPDATING HARMONY :
 1. Extract the `Harmony-Fat` zip of the new release.
-2. Run `dotnet run --project Tools/RetooledVariants -- <extracted folder> GameData/000_Harmony`. It copies the `net472` build and writes the two `zRetooled` builds, which are the release's binaries with the `KSPAssemblyDependency` attributes added. In the CoreCLR build it also makes the types listed in `Tools/RetooledVariants/PublicTypes.txt` public (see above), and it stops if the new release no longer has one of them.
+2. Run `dotnet run --project Tools/RetooledVariants -- <extracted folder> GameData/000_Harmony`. It writes the three builds from the release's binaries: in each it makes the types listed in `Tools/RetooledVariants/PublicTypes.txt` public (see above), and it stops if the new release no longer has one of them. To the two `zRetooled` builds it also adds the `KSPAssemblyDependency` attributes.
 3. Set the new version in `Harmony.version`, `HarmonyInstallChecker/Properties/AssemblyInfo.cs` and `HarmonyKSP.zRetooled` (the csproj and the `KSPAssemblyVariant` in `NameHolder.cs`), then build the solution against a KSP 1.12 install (`KSPDevPath.xml`).

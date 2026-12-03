@@ -5,20 +5,21 @@ using Mono.Cecil;
 
 // Fills GameData/000_Harmony from an extracted Harmony-Fat release:
 //
-//   0Harmony.dll                    net472 build, unchanged. Stock KSP loads this one.
+//   0Harmony.dll                    net472 build. Stock KSP loads this one.
 //   0Harmony.zRetooled.Mono.dll     net472 build, for KSP 1.13 on Mono.
 //   0Harmony.zRetooled.CoreCLR.dll  net10.0 build, for KSP 1.13 on CoreCLR.
 //
-// The two zRetooled files are the release's own binaries with assembly attributes added. Each depends on KSP 1.13, so
+// The two zRetooled files also get assembly attributes. Each depends on KSP 1.13, so
 // stock KSP refuses them and KSP 1.13 takes them instead of 0Harmony.dll (its loader loads, of the files with one
 // assembly name, the one that needs the newest game). KSP 1.13 can't tell its two runtimes apart by game version, so
 // each also depends on the System.Memory the game lists among its own assemblies: 4.x on Mono and the runtime's version
 // on CoreCLR. Only one of them has its dependencies met, and that one loads.
 //
-// The CoreCLR build has one more change. Up to Harmony 2.2.1, 0Harmony.dll had the Mono.Cecil and MonoMod.Utils types
-// it merges in public, and mods used them through it. Later releases merge them in as internal types. Mono doesn't
-// check that, so those mods keep working there, but CoreCLR throws MethodAccessException. The types in PublicTypes.txt
-// are made public again in this build. Nothing but their visibility changes.
+// All three have one change to Harmony itself. Up to Harmony 2.2.1, 0Harmony.dll had the Mono.Cecil and MonoMod.Utils
+// types it merges in public, and mods used them through it. Later releases merge them in as internal types, and a mod
+// that uses one then gets a MethodAccessException: always on CoreCLR, and on Mono unless the mod was compiled with
+// unsafe code, which makes Mono skip its access checks. The types in PublicTypes.txt are made public again. Nothing but
+// their visibility changes.
 //
 // Usage: RetooledVariants <extracted Harmony-Fat folder> <GameData/000_Harmony folder>
 internal static class Program
@@ -37,14 +38,14 @@ internal static class Program
         string net10 = Path.Combine(args[0], "net10.0", "0Harmony.dll");
         string output = args[1];
 
-        File.Copy(net472, Path.Combine(output, "0Harmony.dll"), overwrite: true);
-        Console.WriteLine("0Harmony.dll: copied from " + net472);
+        List<string> publicTypes = ReadPublicTypes();
+        Stamp(net472, Path.Combine(output, "0Harmony.dll"), publicTypes);
 
-        Stamp(net472, Path.Combine(output, "0Harmony.zRetooled.Mono.dll"), null,
+        Stamp(net472, Path.Combine(output, "0Harmony.zRetooled.Mono.dll"), publicTypes,
             new Dependency("KSPAssemblyDependency", "KSP", 1, 13),
             new Dependency("KSPAssemblyDependencyEqualMajor", "System.Memory", 4, 0));
 
-        Stamp(net10, Path.Combine(output, "0Harmony.zRetooled.CoreCLR.dll"), ReadPublicTypes(),
+        Stamp(net10, Path.Combine(output, "0Harmony.zRetooled.CoreCLR.dll"), publicTypes,
             new Dependency("KSPAssemblyDependency", "KSP", 1, 13),
             new Dependency("KSPAssemblyDependency", "System.Memory", 10, 0));
 
@@ -91,9 +92,14 @@ internal static class Program
     private static void Stamp(string source, string destination, List<string> publicTypes, params Dependency[] dependencies)
     {
         using ModuleDefinition module = ModuleDefinition.ReadModule(source);
-        int madePublic = publicTypes == null ? 0 : MakePublic(module, publicTypes);
+        int madePublic = MakePublic(module, publicTypes);
+
+        // Named only by a build that has attributes of the game's
         var game = new AssemblyNameReference(GameAssembly, new Version(0, 0, 0, 0));
-        module.AssemblyReferences.Add(game);
+        if (dependencies.Length > 0)
+        {
+            module.AssemblyReferences.Add(game);
+        }
 
         foreach (Dependency dependency in dependencies)
         {
@@ -112,8 +118,8 @@ internal static class Program
         }
 
         module.Write(destination);
-        Console.WriteLine(Path.GetFileName(destination) + ": " + source + " with " + string.Join(", ",
-            Array.ConvertAll(dependencies, d => $"[{d.Attribute}(\"{d.Name}\", {d.Major}, {d.Minor})]"))
-            + (publicTypes == null ? string.Empty : $", {madePublic} of {publicTypes.Count} listed types made public"));
+        Console.WriteLine(Path.GetFileName(destination) + ": " + source + " with " + string.Concat(
+            Array.ConvertAll(dependencies, d => $"[{d.Attribute}(\"{d.Name}\", {d.Major}, {d.Minor})], "))
+            + $"{madePublic} of {publicTypes.Count} listed types made public");
     }
 }
